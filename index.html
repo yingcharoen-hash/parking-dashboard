@@ -835,10 +835,10 @@ const presentationLabelsPlugin = {
       const maxI = argMax(tots), lastI = n - 1;
       tots.forEach((v, i) => {
         if (!v) return;
-        const shortTxt = n > 7 ? (v >= 1000 ? (v / 1000).toFixed(1) + 'k' : fmt(v)) : fmt(v);
-        if (i === maxI) drawPill(`สูงสุด ${fmt(v)}`, topPts[i].x, topPts[i].y - 13, '#1e3a5f');
+        const shortTxt = fmt(v, 0);
+        if (i === maxI) drawPill(`สูงสุด ${fmt(v,0)}`, topPts[i].x, topPts[i].y - 13, '#1e3a5f');
         else if (i === lastI) drawPill(`${shortTxt}`, topPts[i].x, topPts[i].y - 13, '#2563eb');
-        else drawText(shortTxt, topPts[i].x, topPts[i].y - 10, '#1e293b', 9.8);
+        else drawText(shortTxt, topPts[i].x, topPts[i].y - 10, '#1e293b', 9.2);
       });
     }
 
@@ -945,7 +945,7 @@ const presentationLabelsPlugin = {
       const pMax = chart.data.datasets[2]?.data || [];
       const capArr = chart.data.datasets[3]?.data || [];
       const cap = capArr[0] || 0;
-      const totAvg = d0.map((v, i) => +(v + (d1[i] || 0)).toFixed(1));
+      const totAvg = d0.map((v, i) => Math.round(v + (d1[i] || 0)));
       const m1 = chart.getDatasetMeta(1), m0 = chart.getDatasetMeta(0), m2 = chart.getDatasetMeta(2), m3 = chart.getDatasetMeta(3);
 
       // Capacity badge on right
@@ -966,7 +966,7 @@ const presentationLabelsPlugin = {
         const pt = topMeta.data[avgI];
         if (pt && totAvg[avgI] > 0) {
           const isOver = totAvg[avgI] >= cap;
-          drawPill(`เฉลี่ยพีค ${fmt(totAvg[avgI],1)} คัน`, pt.x, pt.y + (isOver ? 17 : -15), isOver ? '#b91c1c' : '#1d4ed8', '#fff', pt);
+          drawPill(`เฉลี่ยพีค ${fmt(totAvg[avgI],0)} คัน`, pt.x, pt.y + (isOver ? 17 : -15), isOver ? '#b91c1c' : '#1d4ed8', '#fff', pt);
         }
       }
     }
@@ -980,7 +980,7 @@ const presentationLabelsPlugin = {
         const minV = ds.data[minI];
         const pt = meta.data[minI];
         if (pt) {
-          if (minV <= 0) drawPill(`ล้น ${fmt(minV,1)} คัน`, pt.x, pt.y + 14, '#dc2626');
+          if (minV <= 0) drawPill(`ล้น ${fmt(minV,0)} คัน`, pt.x, pt.y + 14, '#dc2626');
           else drawPill(`ว่างต่ำสุด ${fmt(minV,0)} คัน`, pt.x, pt.y - 14, '#1e3a5f');
         }
       });
@@ -1001,15 +1001,15 @@ const presentationLabelsPlugin = {
             if (meta.data[i].y < topY) topY = meta.data[i].y;
           }
         });
-        tots.push(+sum.toFixed(1)); topPts.push({ x: topX, y: topY });
+        tots.push(Math.round(sum)); topPts.push({ x: topX, y: topY });
       }
       const maxI = argMax(tots), minI = argMin(tots), lastI = n - 1;
       tots.forEach((v, i) => {
         if (!v) return;
-        if (i === maxI) drawPill(`สูงสุด ${fmt(v,1)}`, topPts[i].x, topPts[i].y - 13, '#7c3aed');
-        else if (i === lastI && lastI !== maxI) drawPill(`ล่าสุด ${fmt(v,1)}`, topPts[i].x, topPts[i].y - 13, '#1e3a5f');
-        else if (i === minI) drawPill(`ต่ำสุด ${fmt(v,1)}`, topPts[i].x, topPts[i].y - 13, '#475569');
-        else drawText(fmt(v, 1), topPts[i].x, topPts[i].y - 9, '#334155', 9.8);
+        if (i === maxI) drawPill(`สูงสุด ${fmt(v,0)}`, topPts[i].x, topPts[i].y - 13, '#7c3aed');
+        else if (i === lastI && lastI !== maxI) drawPill(`ล่าสุด ${fmt(v,0)}`, topPts[i].x, topPts[i].y - 13, '#1e3a5f');
+        else if (i === minI) drawPill(`ต่ำสุด ${fmt(v,0)}`, topPts[i].x, topPts[i].y - 13, '#475569');
+        else drawText(fmt(v, 0), topPts[i].x, topPts[i].y - 9, '#334155', 9.8);
       });
     }
 
@@ -1194,8 +1194,8 @@ function renderTab1(f) {
     </div>
     <div class="kpi-card green">
       <div class="kpi-label">เฉลี่ยต่อวัน</div>
-      <div class="kpi-value">${fmt(avgDay, 1)} <span style="font-size:0.9rem;font-weight:500">คัน/วัน</span></div>
-      <div class="kpi-sub">รายวัน ${fmt(totDaily/nDays, 1)} | รายเดือน ${fmt(totMonthly/nDays, 1)}</div>
+      <div class="kpi-value">${fmt(avgDay, 0)} <span style="font-size:0.9rem;font-weight:500">คัน/วัน</span></div>
+      <div class="kpi-sub">รายวัน ${fmt(totDaily/nDays, 0)} | รายเดือน ${fmt(totMonthly/nDays, 0)}</div>
     </div>
     <div class="kpi-card orange">
       <div class="kpi-label">สัดส่วน รายวัน : รายเดือน</div>
@@ -1205,7 +1205,7 @@ function renderTab1(f) {
     <div class="kpi-card purple">
       <div class="kpi-label">เวลาจอดเฉลี่ย</div>
       <div class="kpi-value">${fmt(avgDur, 1)} <span style="font-size:0.9rem;font-weight:500">นาที</span></div>
-      <div class="kpi-sub">ค้างก่อนเที่ยงคืนเฉลี่ย ${fmt(totOv/nDays, 1)} คัน/วัน</div>
+      <div class="kpi-sub">ค้างก่อนเที่ยงคืนเฉลี่ย ${fmt(totOv/nDays, 0)} คัน/วัน</div>
     </div>
     <div class="kpi-card red">
       <div class="kpi-label">รถจอด 0–15 นาที</div>
@@ -1230,9 +1230,9 @@ function renderTab1(f) {
     });
     const dates = Object.keys(dMap);
     const dn = dates.length || 1;
-    avgArr.push(+(dates.reduce((s,d)=>s+dMap[d],0)/dn).toFixed(1));
+    avgArr.push(Math.round(dates.reduce((s,d)=>s+dMap[d],0)/dn));
     const cleanDates = dates.filter(d => !['2026-09-26','2026-09-27','2026-09-28','2026-09-29','2026-09-30'].includes(d));
-    cleanAvgs.push(+(cleanDates.reduce((s,d)=>s+dMap[d],0)/(cleanDates.length||1)).toFixed(1));
+    cleanAvgs.push(Math.round(cleanDates.reduce((s,d)=>s+dMap[d],0)/(cleanDates.length||1)));
     dailyArr.push(f.carType === 'รายเดือน' ? 0 : mDaily);
     monthlyArr.push(f.carType === 'รายวัน' ? 0 : mMonthly);
   });
@@ -1377,7 +1377,7 @@ function renderTab3(f) {
       const sub = DATA.hourly_entries.filter(r => inMonthRange(r.entry_month, f) && r.lot===lt && r.entry_hour===h);
       const tot = sub.reduce((s,r)=>s+(f.carType==='รายวัน'?r['รายวัน']:(f.carType==='รายเดือน'?r['รายเดือน']:r['รวม'])),0);
       const days = sub.reduce((s,r)=>s+r.n_days,0) || 1;
-      return +(tot/days).toFixed(1);
+      return Math.round(tot/days);
     });
     return { label: lt, data: vals, borderColor: colors[lt], backgroundColor: colors[lt]+'22', fill: true, tension: 0.25 };
   });
@@ -1397,8 +1397,8 @@ function renderTab3(f) {
     });
     let sumD = 0, sumM = 0;
     Object.values(byLot).forEach(x => { sumD += x.d/(x.days||1); sumM += x.m/(x.days||1); });
-    dArr.push(f.carType==='รายเดือน' ? 0 : +sumD.toFixed(1));
-    mArr.push(f.carType==='รายวัน' ? 0 : +sumM.toFixed(1));
+    dArr.push(f.carType==='รายเดือน' ? 0 : Math.round(sumD));
+    mArr.push(f.carType==='รายวัน' ? 0 : Math.round(sumM));
   }
   destroyChart('cHrType');
   charts['cHrType'] = new Chart(document.getElementById('cHrType'), {
@@ -1418,8 +1418,8 @@ function renderTab4(f) {
     for (let h=0; h<24; h++) {
       const sub = DATA.hourly_occupancy.filter(r => inMonthRange(r.month, f) && r.lot===lotName && r.hour===h);
       const n = sub.length || 1;
-      dAvg.push(f.carType==='รายเดือน' ? 0 : +(sub.reduce((s,r)=>s+r['จอดสะสม_รายวัน_เฉลี่ย'],0)/n).toFixed(1));
-      mAvg.push(f.carType==='รายวัน' ? 0 : +(sub.reduce((s,r)=>s+r['จอดสะสม_รายเดือน_เฉลี่ย'],0)/n).toFixed(1));
+      dAvg.push(f.carType==='รายเดือน' ? 0 : Math.round(sub.reduce((s,r)=>s+r['จอดสะสม_รายวัน_เฉลี่ย'],0)/n));
+      mAvg.push(f.carType==='รายวัน' ? 0 : Math.round(sub.reduce((s,r)=>s+r['จอดสะสม_รายเดือน_เฉลี่ย'],0)/n));
       pMax.push(Math.max(0, ...sub.map(r=>r['จอดสะสม_รวม_สูงสุด_Peak'])));
     }
     destroyChart(canvasId);
@@ -1436,7 +1436,7 @@ function renderTab4(f) {
       },
       options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } }, plugins: { legend: { position: 'bottom' } } }
     });
-    return dAvg.map((v,i) => +(cap - (v + mAvg[i])).toFixed(1));
+    return dAvg.map((v,i) => Math.round(cap - (v + mAvg[i])));
   }
 
   const availL2 = buildOccChart('cOccL2', 'ลาน 2', f.capL2, '#2563eb');
@@ -1461,8 +1461,8 @@ function renderTab4(f) {
   const pmD = [], pmM = [];
   months.forEach(m => {
     const sub = DATA.pre_midnight.filter(r => r['เดือน']===m && matchLot(r['ลานจอดรถ'], f.lot));
-    pmD.push(f.carType==='รายเดือน' ? 0 : +(sub.reduce((s,r)=>s+r['ค้างก่อนเที่ยงคืน_รายวัน_เฉลี่ย'],0)).toFixed(1));
-    pmM.push(f.carType==='รายวัน' ? 0 : +(sub.reduce((s,r)=>s+r['ค้างก่อนเที่ยงคืน_รายเดือน_เฉลี่ย'],0)).toFixed(1));
+    pmD.push(f.carType==='รายเดือน' ? 0 : Math.round(sub.reduce((s,r)=>s+r['ค้างก่อนเที่ยงคืน_รายวัน_เฉลี่ย'],0)));
+    pmM.push(f.carType==='รายวัน' ? 0 : Math.round(sub.reduce((s,r)=>s+r['ค้างก่อนเที่ยงคืน_รายเดือน_เฉลี่ย'],0)));
   });
   destroyChart('cPreMid');
   charts['cPreMid'] = new Chart(document.getElementById('cPreMid'), {
@@ -1484,7 +1484,7 @@ function renderTab5(f) {
     const tot15 = sub.reduce((s,r)=>s+(f.carType==='รายวัน'?r['จอด_0_15_รายวัน']:(f.carType==='รายเดือน'?r['จอด_0_15_รายเดือน']:r['จอด_0_15_รวม'])),0);
     const mCnt = new Set(sub.map(r=>r.entry_month)).size || 1;
     const avgD = sub.reduce((s,r)=>s+r['จอด_0_15_เฉลี่ยต่อวัน'],0) / mCnt;
-    cnts.push(+avgD.toFixed(1));
+    cnts.push(Math.round(avgD));
     pcts.push(+(tot15/totIn*100).toFixed(1));
   }
   destroyChart('cS15Hourly');
@@ -1566,7 +1566,7 @@ function renderDynamicAudit(f) {
     const pctDiff = ((cur.avg - prv.avg) / (prv.avg || 1) * 100);
     rows.push({
       topic: `แนวโน้มเดือนล่าสุด (${lastM})`,
-      finding: `เฉลี่ย ${fmt(cur.avg,1)} คัน/วัน (${cur.days} วัน) เทียบเดือน ${prevM} (${fmt(prv.avg,1)} คัน/วัน) เปลี่ยนแปลง ${pctDiff>=0?'+':''}${pctDiff.toFixed(1)}%`,
+      finding: `เฉลี่ย ${fmt(cur.avg,0)} คัน/วัน (${cur.days} วัน) เทียบเดือน ${prevM} (${fmt(prv.avg,0)} คัน/วัน) เปลี่ยนแปลง ${pctDiff>=0?'+':''}${pctDiff.toFixed(1)}%`,
       rec: pctDiff >= 0 ? 'ปริมาณรถฟื้นตัว/เติบโตต่อเนื่อง ควรติดตามความหนาแน่นช่วงชั่วโมงพีค' : 'ปริมาณรถลดลงจากเดือนก่อน ควรตรวจสอบสาเหตุและแนวโน้มรายสัปดาห์'
     });
   }
@@ -1588,8 +1588,8 @@ function renderDynamicAudit(f) {
       rows.push({
         topic: `ความหนาแน่นเทียบความจุ ${lt} (${cap} คัน)`,
         finding: overHrs.length > 0
-          ? `รถจอดสะสมเฉลี่ยเกินความจุช่วง ${overHrs[0]}–${overHrs[overHrs.length-1]} น. (เฉลี่ยพีค ${fmt(maxAvg,1)} คัน = ${(maxAvg/cap*100).toFixed(1)}%, สูงสุด ${fmt(maxPeak)} คัน)`
-          : `วันปกติยังไม่เกินความจุ (เฉลี่ยพีค ${fmt(maxAvg,1)} คัน = ${(maxAvg/cap*100).toFixed(1)}%) แต่ช่วงวันพีคจัดเกินความจุที่ ${fmt(maxPeak)} คัน`,
+          ? `รถจอดสะสมเฉลี่ยเกินความจุช่วง ${overHrs[0]}–${overHrs[overHrs.length-1]} น. (เฉลี่ยพีค ${fmt(maxAvg,0)} คัน = ${(maxAvg/cap*100).toFixed(1)}%, สูงสุด ${fmt(maxPeak)} คัน)`
+          : `วันปกติยังไม่เกินความจุ (เฉลี่ยพีค ${fmt(maxAvg,0)} คัน = ${(maxAvg/cap*100).toFixed(1)}%) แต่ช่วงวันพีคจัดเกินความจุที่ ${fmt(maxPeak)} คัน`,
         rec: lt === 'ลาน 3'
           ? 'สอดคล้องกับอัตรารถจอด 0–15 นาทีที่สูง (วนหาที่จอดไม่ได้แล้วออก) แนะนำป้ายแสดงช่องว่าง Real-time เพื่อระบายรถไปลาน 2'
           : 'เตรียมเปิดป้อมทางออกพิเศษและจัดเจ้าหน้าที่ระบายรถในวันพีคช่วง 10:00–15:00 น.'
@@ -1609,7 +1609,7 @@ function renderDynamicAudit(f) {
   const pmAvg = pmVals.reduce((s,v)=>s+v,0) / (pmVals.length||1);
   rows.push({
     topic: 'รถจอด 0–15 นาที & รถค้างก่อนเที่ยงคืน',
-    finding: `สัดส่วนจอด 0–15 นาที: ลาน 2 = ${p15L2.toFixed(1)}% | ลาน 3 = ${p15L3.toFixed(1)}% และรถจอดค้างก่อนเที่ยงคืนเฉลี่ยรวม ${fmt(pmAvg,1)} คัน/วัน`,
+    finding: `สัดส่วนจอด 0–15 นาที: ลาน 2 = ${p15L2.toFixed(1)}% | ลาน 3 = ${p15L3.toFixed(1)}% และรถจอดค้างก่อนเที่ยงคืนเฉลี่ยรวม ${fmt(pmAvg,0)} คัน/วัน`,
     rec: 'เฝ้าระวังรถจอดค้างคืนต่อเนื่อง และตรวจสอบรถจอดสั้นช่วงเย็น 17:00–19:00 น. ที่ลาน 3'
   });
 
