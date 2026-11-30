@@ -501,6 +501,7 @@
     <label>ลาน 3:</label>
     <input type="number" id="capL3" value="82" min="1" onchange="renderAll()" />
     <span style="font-size:0.8rem;color:var(--muted)">คัน</span>
+    <button type="button" class="preset-btn active" id="btnToggleLabels" onclick="toggleDataLabels(this)" style="margin-left:6px" title="เปิด/ปิดการแสดงตัวเลขสำคัญบนกราฟสำหรับนำเสนอ">🔢 ตัวเลขบนกราฟ: เปิด</button>
   </div>
 </div>
 
@@ -708,6 +709,349 @@ const whiteBgPlugin = {
   }
 };
 Chart.register(whiteBgPlugin);
+Chart.defaults.layout.padding = { top: 30, right: 16, left: 8, bottom: 4 };
+
+let SHOW_DATA_LABELS = true;
+function toggleDataLabels(btn) {
+  SHOW_DATA_LABELS = !SHOW_DATA_LABELS;
+  if (btn) {
+    btn.classList.toggle('active', SHOW_DATA_LABELS);
+    btn.textContent = SHOW_DATA_LABELS ? '🔢 ตัวเลขบนกราฟ: เปิด' : '🔢 ตัวเลขบนกราฟ: ปิด';
+  }
+  Object.values(charts).forEach(c => c && c.update());
+}
+
+// Presentation-grade Data Labels & Focus Badges Plugin (renders on screen AND in exported PNGs!)
+const presentationLabelsPlugin = {
+  id: 'presentationLabels',
+  afterDatasetsDraw(chart) {
+    if (!SHOW_DATA_LABELS) return;
+    const id = chart.canvas && chart.canvas.id;
+    if (!id) return;
+    const ctx = chart.ctx;
+    const area = chart.chartArea;
+    if (!area) return;
+
+    const clampX = (x, halfW) => Math.max(area.left + halfW + 2, Math.min(chart.width - halfW - 4, x));
+    const clampY = (y, halfH = 9) => Math.max(halfH + 3, Math.min(area.bottom - halfH - 2, y));
+
+    const drawText = (txt, x, y, color = '#1e293b', size = 10.5) => {
+      ctx.save();
+      ctx.font = `700 ${size}px "Noto Sans Thai", Tahoma, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const w = ctx.measureText(txt).width;
+      const cx = clampX(x, w / 2);
+      const cy = clampY(y, size / 2 + 2);
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = 'rgba(255,255,255,0.94)';
+      ctx.lineJoin = 'round';
+      ctx.strokeText(txt, cx, cy);
+      ctx.fillStyle = color;
+      ctx.fillText(txt, cx, cy);
+      ctx.restore();
+    };
+
+    const drawPill = (txt, x, y, bg = '#1e3a5f', fg = '#ffffff', dotPt = null) => {
+      ctx.save();
+      if (dotPt) {
+        ctx.beginPath();
+        ctx.arc(dotPt.x, dotPt.y, 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = bg;
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#ffffff';
+        ctx.stroke();
+      }
+      ctx.font = '700 10.5px "Noto Sans Thai", Tahoma, sans-serif';
+      const padX = 6.5, h = 19;
+      const w = ctx.measureText(txt).width + padX * 2;
+      const cx = clampX(x, w / 2);
+      const cy = clampY(y, h / 2);
+      const rx = cx - w / 2, ry = cy - h / 2, r = 5;
+
+      ctx.shadowColor = 'rgba(15,23,42,0.18)';
+      ctx.shadowBlur = 5;
+      ctx.shadowOffsetY = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(rx, ry, w, h, r);
+      ctx.fillStyle = bg;
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = '#ffffff';
+      ctx.stroke();
+
+      ctx.fillStyle = fg;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(txt, cx, cy + 0.5);
+      ctx.restore();
+    };
+
+    const argMax = arr => arr.reduce((bi, v, i) => (v > arr[bi] ? i : bi), 0);
+    const argMin = arr => arr.reduce((bi, v, i) => (v < arr[bi] ? i : bi), 0);
+
+    // 1. Monthly Daily Avg Line
+    if (id === 'cMonthlyAvg') {
+      const ds0 = chart.data.datasets[0]?.data || [];
+      const ds1 = chart.data.datasets[1]?.data || [];
+      const m0 = chart.getDatasetMeta(0), m1 = chart.getDatasetMeta(1);
+      if (!ds0.length || m0.hidden) return;
+      const maxI = argMax(ds0), minI = argMin(ds0), lastI = ds0.length - 1;
+      ds0.forEach((v, i) => {
+        const pt = m0.data[i]; if (!pt) return;
+        if (i === maxI) drawPill(`สูงสุด ${fmt(v,0)}`, pt.x, pt.y - 16, '#15803d', '#fff', pt);
+        else if (i === minI) drawPill(`ต่ำสุด ${fmt(v,0)}`, pt.x, pt.y + 17, '#dc2626', '#fff', pt);
+        else if (i === lastI) drawPill(`ล่าสุด ${fmt(v,0)}`, pt.x, pt.y - 16, '#1d4ed8', '#fff', pt);
+        else drawText(fmt(v, 0), pt.x, pt.y - 12, '#1e3a5f', 10);
+      });
+      if (ds1.length && !m1.hidden) {
+        ds1.forEach((v, i) => {
+          if (Math.abs(v - (ds0[i] || 0)) > 150 && m1.data[i]) {
+            drawPill(`ปกติ ${fmt(v,0)}`, m1.data[i].x, m1.data[i].y - 15, '#16a34a', '#fff', m1.data[i]);
+          }
+        });
+      }
+    }
+
+    // 2. Monthly Stacked Bar (Daily vs Monthly)
+    else if (id === 'cMonthlyType') {
+      const n = chart.data.labels.length;
+      if (!n) return;
+      const tots = [], topPts = [];
+      for (let i = 0; i < n; i++) {
+        let sum = 0, topY = area.bottom, topX = 0;
+        chart.data.datasets.forEach((ds, di) => {
+          const meta = chart.getDatasetMeta(di);
+          if (!meta.hidden && meta.data[i]) {
+            sum += Number(ds.data[i] || 0);
+            topX = meta.data[i].x;
+            if (meta.data[i].y < topY) topY = meta.data[i].y;
+          }
+        });
+        tots.push(sum); topPts.push({ x: topX, y: topY });
+      }
+      const maxI = argMax(tots), lastI = n - 1;
+      tots.forEach((v, i) => {
+        if (!v) return;
+        const shortTxt = n > 7 ? (v >= 1000 ? (v / 1000).toFixed(1) + 'k' : fmt(v)) : fmt(v);
+        if (i === maxI) drawPill(`สูงสุด ${fmt(v)}`, topPts[i].x, topPts[i].y - 13, '#1e3a5f');
+        else if (i === lastI) drawPill(`${shortTxt}`, topPts[i].x, topPts[i].y - 13, '#2563eb');
+        else drawText(shortTxt, topPts[i].x, topPts[i].y - 10, '#1e293b', 9.8);
+      });
+    }
+
+    // 3. Daily Timeline
+    else if (id === 'cDailyLine') {
+      const ds = chart.data.datasets[0]?.data || [];
+      const lbls = chart.data.labels || [];
+      const m0 = chart.getDatasetMeta(0);
+      if (!ds.length || m0.hidden) return;
+      const maxI = argMax(ds), minI = argMin(ds), lastI = ds.length - 1;
+      if (ds.length <= 15) {
+        ds.forEach((v, i) => {
+          const pt = m0.data[i]; if (!pt) return;
+          if (i === maxI) drawPill(`สูงสุด ${fmt(v)}`, pt.x, pt.y - 15, '#15803d', '#fff', pt);
+          else if (i === minI) drawPill(`ต่ำสุด ${fmt(v)}`, pt.x, pt.y + 16, '#dc2626', '#fff', pt);
+          else drawText(fmt(v), pt.x, pt.y - 12, '#1e3a5f', 10);
+        });
+      } else {
+        if (m0.data[maxI]) drawPill(`สูงสุด ${lbls[maxI].slice(5)}: ${fmt(ds[maxI])}`, m0.data[maxI].x, m0.data[maxI].y - 16, '#15803d', '#fff', m0.data[maxI]);
+        if (m0.data[minI] && minI !== maxI) drawPill(`ต่ำสุด ${lbls[minI].slice(5)}: ${fmt(ds[minI])}`, m0.data[minI].x, m0.data[minI].y - 16, '#dc2626', '#fff', m0.data[minI]);
+        if (m0.data[lastI] && lastI !== maxI && lastI !== minI) drawPill(`ล่าสุด: ${fmt(ds[lastI])}`, m0.data[lastI].x, m0.data[lastI].y - 16, '#1d4ed8', '#fff', m0.data[lastI]);
+      }
+    }
+
+    // 4. Duration 8 Buckets (%)
+    else if (id === 'cDurBuckets') {
+      chart.data.datasets.forEach((ds, di) => {
+        const meta = chart.getDatasetMeta(di);
+        if (meta.hidden) return;
+        const arr = ds.data || [];
+        const maxI = argMax(arr);
+        const pillBg = di === 0 ? '#1e3a5f' : '#15803d';
+        arr.forEach((v, i) => {
+          if (v < 0.3 || !meta.data[i]) return;
+          const pt = meta.data[i];
+          if (i === maxI) drawPill(`${v}%`, pt.x, pt.y - 13, pillBg);
+          else drawText(`${v}%`, pt.x, pt.y - 9, pillBg, 9.5);
+        });
+      });
+    }
+
+    // 5. Duration Mean / Median / P90
+    else if (id === 'cDurAvg') {
+      chart.data.datasets.forEach((ds, di) => {
+        const meta = chart.getDatasetMeta(di);
+        if (meta.hidden) return;
+        (ds.data || []).forEach((v, i) => {
+          const pt = meta.data[i]; if (!pt || !v) return;
+          if (di === 1) drawPill(`${v}`, pt.x, pt.y - 13, '#1e3a5f'); // Focus on Median!
+          else if (di === 2) drawPill(`${v}`, pt.x, pt.y - 13, '#475569'); // Focus on P90!
+          else drawText(`${v}`, pt.x, pt.y - 10, '#c2410c', 10);
+        });
+      });
+    }
+
+    // 6. Hourly Entries by Lot (24h lines)
+    else if (id === 'cHrEntries') {
+      const bgs = ['#1e3a5f', '#ea580c'];
+      chart.data.datasets.forEach((ds, di) => {
+        const meta = chart.getDatasetMeta(di);
+        if (meta.hidden || !ds.data.length) return;
+        const maxI = argMax(ds.data);
+        ds.data.forEach((v, i) => {
+          const pt = meta.data[i]; if (!pt) return;
+          if (i === maxI) {
+            drawPill(`พีค ${String(i).padStart(2,'0')}:00 = ${fmt(v,0)}`, pt.x, pt.y - 16, bgs[di % 2], '#fff', pt);
+          } else if (i >= 5 && i <= 20 && i % 3 === 0 && Math.abs(i - maxI) > 1) {
+            drawText(fmt(v, 0), pt.x, di === 0 ? pt.y - 11 : pt.y + 13, bgs[di % 2], 9.5);
+          }
+        });
+      });
+    }
+
+    // 7. Hourly Entries Stacked Bar (Daily vs Monthly)
+    else if (id === 'cHrType') {
+      const n = 24, tots = [], topPts = [], mVals = [];
+      for (let i = 0; i < n; i++) {
+        let sum = 0, topY = area.bottom, topX = 0;
+        chart.data.datasets.forEach((ds, di) => {
+          const meta = chart.getDatasetMeta(di);
+          if (!meta.hidden && meta.data[i]) {
+            sum += Number(ds.data[i] || 0);
+            topX = meta.data[i].x;
+            if (meta.data[i].y < topY) topY = meta.data[i].y;
+          }
+        });
+        tots.push(sum); topPts.push({ x: topX, y: topY });
+        mVals.push(i >= 1 && i <= 5 ? Number(chart.data.datasets[1]?.data[i] || 0) : -1);
+      }
+      const maxI = argMax(tots);
+      const mPeakI = argMax(mVals);
+      tots.forEach((v, i) => {
+        if (!v || !topPts[i].x) return;
+        if (i === maxI) drawPill(`พีค ${String(i).padStart(2,'0')}:00 (${fmt(v,0)})`, topPts[i].x, topPts[i].y - 14, '#1e3a5f');
+        else if (i === mPeakI && mVals[mPeakI] > 2) drawPill(`รายเดือน ${fmt(mVals[i],0)}`, topPts[i].x, topPts[i].y - 14, '#15803d');
+        else if (i >= 6 && i <= 18 && i % 2 === 0 && Math.abs(i - maxI) > 1) drawText(fmt(v, 0), topPts[i].x, topPts[i].y - 9, '#1e293b', 9.2);
+      });
+    }
+
+    // 8 & 9. Occupancy vs Capacity (Lot 2 & Lot 3)
+    else if (id === 'cOccL2' || id === 'cOccL3') {
+      const d0 = chart.data.datasets[0]?.data || [];
+      const d1 = chart.data.datasets[1]?.data || [];
+      const pMax = chart.data.datasets[2]?.data || [];
+      const capArr = chart.data.datasets[3]?.data || [];
+      const cap = capArr[0] || 0;
+      const totAvg = d0.map((v, i) => +(v + (d1[i] || 0)).toFixed(1));
+      const m1 = chart.getDatasetMeta(1), m0 = chart.getDatasetMeta(0), m2 = chart.getDatasetMeta(2), m3 = chart.getDatasetMeta(3);
+
+      // Capacity badge on right
+      if (m3 && !m3.hidden && m3.data[22]) {
+        drawPill(`ความจุ ${cap} คัน`, m3.data[21].x, m3.data[21].y - 13, '#0f172a');
+      }
+      // Max Peak badge
+      if (pMax.length && m2 && !m2.hidden) {
+        const pkI = argMax(pMax);
+        if (m2.data[pkI] && pMax[pkI] > 0) {
+          drawPill(`สูงสุด ${fmt(pMax[pkI],0)} คัน`, m2.data[pkI].x, m2.data[pkI].y - 15, '#dc2626', '#fff', m2.data[pkI]);
+        }
+      }
+      // Avg Occupancy Peak badge
+      if (totAvg.length) {
+        const avgI = argMax(totAvg);
+        const topMeta = (!m1.hidden && d1[avgI] > 0) ? m1 : m0;
+        const pt = topMeta.data[avgI];
+        if (pt && totAvg[avgI] > 0) {
+          const isOver = totAvg[avgI] >= cap;
+          drawPill(`เฉลี่ยพีค ${fmt(totAvg[avgI],1)} คัน`, pt.x, pt.y + (isOver ? 17 : -15), isOver ? '#b91c1c' : '#1d4ed8', '#fff', pt);
+        }
+      }
+    }
+
+    // 10. Available Spaces by Hour (Red = Over-capacity)
+    else if (id === 'cAvailBars') {
+      chart.data.datasets.forEach((ds, di) => {
+        const meta = chart.getDatasetMeta(di);
+        if (meta.hidden || !ds.data.length) return;
+        const minI = argMin(ds.data);
+        const minV = ds.data[minI];
+        const pt = meta.data[minI];
+        if (pt) {
+          if (minV <= 0) drawPill(`ล้น ${fmt(minV,1)} คัน`, pt.x, pt.y + 14, '#dc2626');
+          else drawPill(`ว่างต่ำสุด ${fmt(minV,0)} คัน`, pt.x, pt.y - 14, '#1e3a5f');
+        }
+      });
+    }
+
+    // 11. Pre-Midnight Cars (Stacked Bar by Month)
+    else if (id === 'cPreMid') {
+      const n = chart.data.labels.length;
+      if (!n) return;
+      const tots = [], topPts = [];
+      for (let i = 0; i < n; i++) {
+        let sum = 0, topY = area.bottom, topX = 0;
+        chart.data.datasets.forEach((ds, di) => {
+          const meta = chart.getDatasetMeta(di);
+          if (!meta.hidden && meta.data[i]) {
+            sum += Number(ds.data[i] || 0);
+            topX = meta.data[i].x;
+            if (meta.data[i].y < topY) topY = meta.data[i].y;
+          }
+        });
+        tots.push(+sum.toFixed(1)); topPts.push({ x: topX, y: topY });
+      }
+      const maxI = argMax(tots), minI = argMin(tots), lastI = n - 1;
+      tots.forEach((v, i) => {
+        if (!v) return;
+        if (i === maxI) drawPill(`สูงสุด ${fmt(v,1)}`, topPts[i].x, topPts[i].y - 13, '#7c3aed');
+        else if (i === lastI && lastI !== maxI) drawPill(`ล่าสุด ${fmt(v,1)}`, topPts[i].x, topPts[i].y - 13, '#1e3a5f');
+        else if (i === minI) drawPill(`ต่ำสุด ${fmt(v,1)}`, topPts[i].x, topPts[i].y - 13, '#475569');
+        else drawText(fmt(v, 1), topPts[i].x, topPts[i].y - 9, '#334155', 9.8);
+      });
+    }
+
+    // 12. Short-Stay 0-15 Min Hourly (Bar + % Line)
+    else if (id === 'cS15Hourly') {
+      const cnts = chart.data.datasets[0]?.data || [];
+      const pcts = chart.data.datasets[1]?.data || [];
+      const m0 = chart.getDatasetMeta(0), m1 = chart.getDatasetMeta(1);
+      if (cnts.length && !m0.hidden) {
+        const cMaxI = argMax(cnts);
+        if (m0.data[cMaxI]) drawPill(`พีค ${fmt(cnts[cMaxI],0)} คัน`, m0.data[cMaxI].x, m0.data[cMaxI].y - 13, '#1d4ed8');
+      }
+      if (pcts.length && !m1.hidden) {
+        // Focus on daytime/evening peak % (05:00-21:00)
+        let pMaxI = 18;
+        for (let i = 5; i <= 21; i++) { if ((pcts[i] || 0) > (pcts[pMaxI] || 0)) pMaxI = i; }
+        pcts.forEach((v, i) => {
+          const pt = m1.data[i]; if (!pt) return;
+          if (i === pMaxI) drawPill(`สูงสุด ${v}%`, pt.x, pt.y - 15, '#dc2626', '#fff', pt);
+          else if (i >= 6 && i <= 21 && i % 3 === 0 && Math.abs(i - pMaxI) > 1) drawText(`${v}%`, pt.x, pt.y - 11, '#dc2626', 9.5);
+        });
+      }
+    }
+
+    // 13. Short-Stay 0-15 Min Monthly % (Lot 2 vs Lot 3)
+    else if (id === 'cS15Monthly') {
+      const bgs = ['#1e3a5f', '#ea580c'];
+      chart.data.datasets.forEach((ds, di) => {
+        const meta = chart.getDatasetMeta(di);
+        if (meta.hidden || !ds.data.length) return;
+        const maxI = argMax(ds.data), lastI = ds.data.length - 1;
+        const yOff = di === 1 ? -14 : 15; // Lot 3 above, Lot 2 below -> zero collision!
+        ds.data.forEach((v, i) => {
+          const pt = meta.data[i]; if (!pt) return;
+          if (i === maxI || i === lastI) drawPill(`${fmt(v,1)}%`, pt.x, pt.y + yOff, bgs[di % 2], '#fff', pt);
+          else drawText(`${fmt(v,1)}%`, pt.x, pt.y + (di === 1 ? -11 : 12), bgs[di % 2], 9.5);
+        });
+      });
+    }
+  }
+};
+Chart.register(presentationLabelsPlugin);
 
 let DATA = null;
 let ALL_SORTED_DATES = [];
