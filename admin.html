@@ -87,9 +87,11 @@
 
     <div class="row-flex" style="margin-bottom:14px">
       <label style="font-weight:600;font-size:0.88rem">Access Token:</label>
-      <input type="password" id="ghToken" placeholder="วางรหัส Token ที่นี่" style="width:320px" />
-      <button class="btn btn-outline" onclick="saveToken()">💾 จำรหัสไว้ในเครื่องนี้</button>
-      <button class="btn btn-outline" style="color:var(--danger);border-color:var(--danger)" onclick="clearToken()">ล้างรหัส</button>
+      <input type="password" id="ghToken" autocomplete="new-password" spellcheck="false" placeholder="วางรหัส Token ที่นี่ (ขึ้นต้นด้วย github_pat_...)" style="width:320px" />
+      <button type="button" class="btn btn-outline" onclick="toggleTokenVis()" title="แสดง/ซ่อนรหัส">👁️</button>
+      <button type="button" class="btn btn-outline" onclick="testToken()">🧪 ทดสอบสิทธิ์</button>
+      <button type="button" class="btn btn-outline" onclick="saveToken()">💾 จำรหัสไว้ในเครื่องนี้</button>
+      <button type="button" class="btn btn-outline" style="color:var(--danger);border-color:var(--danger)" onclick="clearToken()">ล้างรหัส</button>
       <span id="tokenStatus" style="font-size:0.84rem"></span>
     </div>
 
@@ -139,11 +141,45 @@ window.addEventListener('DOMContentLoaded', async () => {
   }
 });
 
+function cleanTokenInput() {
+  const el = document.getElementById('ghToken');
+  const v = el.value.replace(/\s+/g, '');
+  el.value = v;
+  return v;
+}
+function toggleTokenVis() {
+  const el = document.getElementById('ghToken');
+  el.type = el.type === 'password' ? 'text' : 'password';
+}
+async function testToken() {
+  const v = cleanTokenInput();
+  if (!v) return alert('กรุณาวางรหัส Access Token ก่อนทดสอบครับ');
+  const st = document.getElementById('tokenStatus');
+  st.innerHTML = '<span class="pill pill-warn">กำลังตรวจสอบ...</span>';
+  try {
+    const r = await fetch(`https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}`, {
+      headers: { Authorization: `Bearer ${v}`, Accept: 'application/vnd.github+json' }
+    });
+    if (r.status === 401) {
+      st.innerHTML = '<span class="pill pill-err">❌ รหัสไม่ถูกต้องหรือหมดอายุ (HTTP 401)</span>';
+    } else if (!r.ok) {
+      st.innerHTML = `<span class="pill pill-err">❌ ไม่ผ่านสิทธิ์ (HTTP ${r.status})</span>`;
+    } else {
+      const info = await r.json();
+      const canPush = info.permissions && info.permissions.push;
+      st.innerHTML = canPush
+        ? '<span class="pill pill-ok">✅ รหัสใช้งานได้ (มีสิทธิ์อัปเดต)</span>'
+        : '<span class="pill pill-warn">⚠️ อ่านได้แต่ยังไม่มีสิทธิ์เขียน (เช็ก Contents: Read & write)</span>';
+    }
+  } catch (e) {
+    st.innerHTML = `<span class="pill pill-err">❌ เชื่อมต่อไม่ได้: ${e.message}</span>`;
+  }
+}
 function saveToken() {
-  const v = document.getElementById('ghToken').value.trim();
-  if (!v) return alert('กรุณากรอก GitHub Token ก่อนครับ');
+  const v = cleanTokenInput();
+  if (!v) return alert('กรุณากรอก Access Token ก่อนครับ');
   localStorage.setItem('parking_gh_token', v);
-  document.getElementById('tokenStatus').innerHTML = '<span class="pill pill-ok">✓ บันทึกรหัสไว้ในเบราว์เซอร์นี้แล้ว</span>';
+  document.getElementById('tokenStatus').innerHTML = '<span class="pill pill-ok">✓ บันทึกรหัสไว้ในเครื่องนี้แล้ว</span>';
 }
 function clearToken() {
   localStorage.removeItem('parking_gh_token');
@@ -421,8 +457,8 @@ function utf8ToBase64(str) {
 }
 
 async function publishToGitHub() {
-  const token = document.getElementById('ghToken').value.trim();
-  if (!token) { alert('กรุณากรอก GitHub Token ในขั้นตอนที่ 2 ก่อนกดบันทึกครับ'); return; }
+  const token = cleanTokenInput();
+  if (!token) { alert('กรุณากรอก Access Token ในขั้นตอนที่ 2 ก่อนกดบันทึกครับ'); return; }
 
   const btn = document.getElementById('publishBtn');
   btn.disabled = true; btn.textContent = '⏳ กำลังบันทึกและอัปเดตหน้าเว็บ...';
