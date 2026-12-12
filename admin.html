@@ -304,8 +304,11 @@
       </div>
 
       <div id="previewArea" style="display:none;margin-top:16px">
-        <h3 style="font-size:0.95rem;color:var(--primary);margin-bottom:6px">📋 ตรวจสอบรายการไฟล์ที่อ่านได้ก่อนบันทึก:
-        </h3>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:8px">
+          <h3 style="font-size:0.95rem;color:var(--primary);margin:0">📋 ตรวจสอบรายการไฟล์ที่อ่านได้ก่อนบันทึก (ลากเพิ่มจากโฟลเดอร์อื่นมาต่อท้ายได้):</h3>
+          <button type="button" class="btn btn-outline" style="padding:4px 10px;font-size:0.8rem;color:var(--danger);border-color:var(--danger)" onclick="clearParsedFiles()">🗑️ ล้างรายการไฟล์ทั้งหมด</button>
+        </div>
+        <div id="missingLotWarn" style="display:none;margin-bottom:8px"></div>
         <table>
           <thead>
             <tr>
@@ -448,10 +451,15 @@
       return { date: `${yyyy}-${mm}-${dd}`, month: `${yyyy}-${mm}`, hour: d.getUTCHours(), ms };
     }
 
+    function clearParsedFiles() {
+      PARSED_FILES = [];
+      document.getElementById('fileInput').value = '';
+      renderPreview();
+    }
+
     async function parseDroppedFiles(fileList) {
       if (!fileList || !fileList.length) return;
-      PARSED_FILES = [];
-      log(`เริ่มอ่านไฟล์ทั้งหมด ${fileList.length} ไฟล์...`);
+      log(`เริ่มอ่านไฟล์ที่เพิ่มเข้ามา ${fileList.length} ไฟล์...`);
 
       for (const file of fileList) {
         try {
@@ -492,12 +500,18 @@
           const monthlyCnt = txns.filter(t => t.carType === 'รายเดือน').length;
           const s15Cnt = txns.filter(t => t.durMin <= 15).length;
 
-          PARSED_FILES.push({ filename: file.name, date: mainDate, month: mainDate.slice(0, 7), lot, booth, dailyCnt, monthlyCnt, total: txns.length, s15Cnt, txns });
+          // Append (replace only if exact same filename + date + lot already in queue)
+          const existIdx = PARSED_FILES.findIndex(p => p.filename === file.name && p.date === mainDate && p.lot === lot);
+          const item = { filename: file.name, date: mainDate, month: mainDate.slice(0, 7), lot, booth, dailyCnt, monthlyCnt, total: txns.length, s15Cnt, txns };
+          if (existIdx >= 0) PARSED_FILES[existIdx] = item;
+          else PARSED_FILES.push(item);
           log(`✅ ${file.name}: วันที่ ${mainDate} | ${lot} (${booth}) | ${fmt(txns.length)} คัน`);
         } catch (err) {
           log(`❌ ${file.name}: อ่านไฟล์ไม่สำเร็จ (${err.message})`);
         }
       }
+      PARSED_FILES.sort((a, b) => a.date.localeCompare(b.date) || a.lot.localeCompare(b.lot));
+      document.getElementById('fileInput').value = '';
       renderPreview();
     }
 
@@ -526,6 +540,31 @@
       const hasValid = PARSED_FILES.some(f => f.total > 0);
       document.getElementById('publishBtn').disabled = !hasValid;
       document.getElementById('downloadJsonBtn').disabled = !hasValid;
+
+      // Warn if any date in the queue only has 1 lot (and the other lot isn't already in BASE_DATA)
+      const byD = {};
+      PARSED_FILES.forEach(f => {
+        if (!f.total) return;
+        if (!byD[f.date]) byD[f.date] = new Set();
+        byD[f.date].add(f.lot);
+      });
+      const warnList = [];
+      Object.entries(byD).sort().forEach(([d, lots]) => {
+        for (const reqLot of ['ลาน 2', 'ลาน 3']) {
+          const alreadyInBase = BASE_DATA && BASE_DATA.daily_detail.some(r => r.entry_date === d && r.lot === reqLot);
+          if (!lots.has(reqLot) && !alreadyInBase) warnList.push(`${d} (ขาด ${reqLot})`);
+        }
+      });
+      const wEl = document.getElementById('missingLotWarn');
+      if (wEl) {
+        if (warnList.length) {
+          wEl.style.display = 'block';
+          wEl.innerHTML = `<div class="help-box" style="margin-top:0">⚠️ <strong>แจ้งเตือน:</strong> มีบางวันที่ยังไม่ได้ลากไฟล์ครบทั้ง 2 ลาน: ${warnList.join(', ')} — สามารถลากไฟล์ของอีกลานมาวางเพิ่มต่อได้เลยครับ</div>`;
+        } else {
+          wEl.style.display = 'none';
+          wEl.innerHTML = '';
+        }
+      }
     }
 
     function buildMergedData() {
